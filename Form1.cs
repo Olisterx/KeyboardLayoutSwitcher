@@ -4,7 +4,6 @@ namespace KeyboardLayoutSwitcher;
 
 public partial class Form1 : Form
 {
-    // Constantes do Windows
     private const int WM_INPUT = 0x00FF;
     private const uint WM_KEYDOWN = 0x0100;
     private const uint WM_SYSKEYDOWN = 0x0104;
@@ -112,8 +111,6 @@ public partial class Form1 : Form
     private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
     private readonly ListBox listBox1 = new();
-    // Memória do app: para cada janela (identificada pelo número da thread),
-    // true = o IME coreano já está em Hangul
     private readonly Dictionary<uint, bool> estadoHangul = new();
 
     public Form1()
@@ -133,9 +130,9 @@ public partial class Form1 : Form
 
         var device = new RAWINPUTDEVICE
         {
-            usUsagePage = 0x01,   // dispositivos genéricos de desktop
-            usUsage = 0x06,       // teclado
-            dwFlags = RIDEV_INPUTSINK, // receber mesmo com a janela em segundo plano
+            usUsagePage = 0x01,
+            usUsage = 0x06,
+            dwFlags = RIDEV_INPUTSINK,
             hwndTarget = Handle
         };
 
@@ -159,24 +156,22 @@ public partial class Form1 : Form
         uint headerSize = (uint)Marshal.SizeOf<RAWINPUTHEADER>();
         uint size = 0;
 
-        // 1ª chamada: descobrir o tamanho do pacote
         GetRawInputData(lParam, RID_INPUT, IntPtr.Zero, ref size, headerSize);
         if (size == 0) return;
 
         IntPtr buffer = Marshal.AllocHGlobal((int)size);
         try
         {
-            // 2ª chamada: ler o pacote de verdade
             if (GetRawInputData(lParam, RID_INPUT, buffer, ref size, headerSize) != size) return;
 
             var header = Marshal.PtrToStructure<RAWINPUTHEADER>(buffer);
             if (header.dwType != RIM_TYPEKEYBOARD) return;
-            if (header.hDevice == IntPtr.Zero) return; // teclas simuladas pelo próprio app
+            if (header.hDevice == IntPtr.Zero) return;
 
             var kb = Marshal.PtrToStructure<RAWKEYBOARD>(buffer + (int)headerSize);
             if (kb.Message != WM_KEYDOWN && kb.Message != WM_SYSKEYDOWN) return;
 
-            if (kb.VKey == 255) return; // ignora a tecla fantasma
+            if (kb.VKey == 255) return;
 
             string name = GetDeviceName(header.hDevice);
             bool isMiniKeyboard = name.Contains("VID&0204e8_PID&7021", StringComparison.OrdinalIgnoreCase);
@@ -195,10 +190,10 @@ public partial class Form1 : Form
     {
         var inputs = new INPUT[2];
 
-        inputs[0].type = INPUT_KEYBOARD;       // apertar
+        inputs[0].type = INPUT_KEYBOARD;
         inputs[0].U.ki.wVk = VK_HANGUL;
 
-        inputs[1].type = INPUT_KEYBOARD;       // soltar
+        inputs[1].type = INPUT_KEYBOARD;
         inputs[1].U.ki.wVk = VK_HANGUL;
         inputs[1].U.ki.dwFlags = KEYEVENTF_KEYUP;
 
@@ -240,7 +235,7 @@ public partial class Form1 : Form
     {
         uint threadId = GetWindowThreadProcessId(hwnd, out _);
 
-        await Task.Delay(150); // dá tempo do Windows terminar a troca de layout
+        await Task.Delay(150);
 
         string antes = LerModoIme(hwnd);
 
@@ -269,7 +264,6 @@ public partial class Form1 : Form
 
     private string SwitchLayoutIfNeeded(bool useHangul)
     {
-        // 00000412 = Coreano | 00020409 = Inglês (EUA) Internacional
         IntPtr target = LoadKeyboardLayout(useHangul ? "00000412" : "00020409", 0);
 
         IntPtr hwnd = GetForegroundWindow();
@@ -285,7 +279,7 @@ public partial class Form1 : Form
 
     private const uint WM_IME_CONTROL = 0x0283;
     private const int IMC_SETCONVERSIONMODE = 0x0002;
-    private const int IME_CMODE_NATIVE = 0x0001; // no IME coreano, "nativo" = modo Hangul
+    private const int IME_CMODE_NATIVE = 0x0001;
     private const int IMC_GETCONVERSIONMODE = 0x0001;
 
     [DllImport("imm32.dll")]
@@ -342,7 +336,7 @@ public partial class Form1 : Form
         GetRawInputDeviceInfo(hDevice, RIDI_DEVICENAME, IntPtr.Zero, ref size);
         if (size == 0) return "(desconhecido)";
 
-        IntPtr buffer = Marshal.AllocHGlobal((int)size * 2); // 2 bytes por caractere
+        IntPtr buffer = Marshal.AllocHGlobal((int)size * 2);
         try
         {
             GetRawInputDeviceInfo(hDevice, RIDI_DEVICENAME, buffer, ref size);
